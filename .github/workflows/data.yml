@@ -1,5 +1,5 @@
 # Public reference data for the app (see .github/data/build.mjs): the ECB's
-# euro exchange rates and Eurostat's consumer price indices, refreshed daily
+# euro exchange rates, Eurostat's consumer price indices and public holidays, refreshed daily
 # into data/ and served by this site. The app asks only tracklylab.com.
 name: Reference data
 

@@ -11,6 +11,10 @@
 //                             (null where the ECB published none).
 //   data/prices/hicp.json     Eurostat HICP price indices for a few groups of
 //                             goods, by country, by month (last 40 months).
+//   data/holidays/<year>.json National public holidays (Nager.Date), last
+//                             year to next: { source, year, holidays:
+//                             { IT: [["2026-12-08", "Immacolata Concezione"]] } }
+//                             - only the ones the whole country keeps.
 //
 // Node 22, no dependencies.
 import { execFileSync } from 'node:child_process';
@@ -145,8 +149,32 @@ async function hicpCatalogue() {
   for (const line of toc.split('\n')) if (/hicp/i.test(line) && /prc_hicp/i.test(line)) console.log('  TOC', line.replace(/\s+/g, ' ').trim().slice(0, 220));
 }
 
+// The countries the app compares with (lib/prices.ts CURRENCY_OF), and the UK.
+const HOLIDAY_COUNTRIES = ['AT', 'BE', 'BG', 'CY', 'DE', 'EE', 'ES', 'FI', 'FR', 'GR', 'HR', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PT', 'SI', 'SK',
+  'CZ', 'DK', 'HU', 'PL', 'RO', 'SE', 'IS', 'NO', 'CH', 'US', 'GB'];
+
+async function holidays() {
+  const now = new Date().getUTCFullYear();
+  mkdirSync(`${OUT}/holidays`, { recursive: true });
+  for (const year of [now - 1, now, now + 1]) {
+    const out = {};
+    for (const cc of HOLIDAY_COUNTRIES) {
+      let list;
+      try { list = await (await get(`https://date.nager.at/api/v3/PublicHolidays/${year}/${cc}`)).json(); }
+      catch (e) { console.log(`  holidays ${year} ${cc}: ${e.message}`); continue; }
+      // National only: a holiday with counties is a region's, not the country's.
+      const days = list.filter((h) => h.global !== false && (!h.types || h.types.includes('Public')))
+        .map((h) => [h.date, h.localName || h.name]);
+      if (days.length) out[cc] = days;
+    }
+    if (Object.keys(out).length < HOLIDAY_COUNTRIES.length / 2) throw new Error(`only ${Object.keys(out).length} countries for ${year}`);
+    const changed = writeIfChanged(`${OUT}/holidays/${year}.json`, { source: 'Nager.Date (date.nager.at)', year, holidays: out });
+    console.log(`Holidays ${year}: ${Object.keys(out).length} countries, ${changed ? 'changed' : 'unchanged'}`);
+  }
+}
+
 let failed = 0;
-for (const [name, job] of [['ECB', ecb], ['HICP', hicp]]) {
+for (const [name, job] of [['ECB', ecb], ['HICP', hicp], ['Holidays', holidays]]) {
   try { await job(); } catch (e) { failed++; console.log(`::error::${name}: ${e.message}`); }
 }
 process.exit(failed ? 1 : 0);
